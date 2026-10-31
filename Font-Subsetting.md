@@ -1,197 +1,77 @@
 # Font Subsetting
 
-Font subsetting strips unused glyphs from a font file, producing a smaller TTF binary containing only the characters actually used. This is essential for PDF embedding where full fonts (100-500 KB) would bloat file sizes.
+`FontSubsetter` keeps requested glyphs, glyph zero (`.notdef`), and transitive TrueType composite components. It copies outline records without re-encoding and returns an old-to-new glyph ID map.
 
----
+**Use case:** glyph-addressed font embedding in PDFs. Output is not a drop-in font for ordinary Unicode rendering: subset `cmap` has only a terminator mapping, and layout tables are dropped. Map and shape against the original font first.
 
-## Overview
-
-A typical font contains 500-3,000+ glyphs, but a document may only use 30-100 unique characters. Subsetting reduces embedded font size by 30-60% or more.
-
-**Example:**
-- Roboto Regular: 168 KB (1,294 glyphs)
-- Subset for "Hello World": ~5 KB (8 unique glyphs)
-- **97% size reduction**
-
----
-
-## Quick Start
+## Example
 
 ```csharp
+using OpenFontSharp;
 using OpenFontSharp.Subsetting;
 
-byte[] fontData = File.ReadAllBytes("Roboto-Regular.ttf");
-var usedGlyphs = new HashSet<ushort> { 0, 43, 72, 79, 82 };
+byte[] bytes = File.ReadAllBytes("Roboto-Regular.ttf");
+var font = new OpenFontReader().Read(new MemoryStream(bytes))
+    ?? throw new InvalidOperationException("The font could not be decoded.");
 
-SubsetResult result = FontSubsetter.Subset(fontData, usedGlyphs);
+// Simple BMP text; for shaped text, collect the shaped glyph IDs instead.
+var used = "Hello".Select(c => font.GetGlyphIndex(c)).ToHashSet();
+if (used.Contains(0))
+    throw new InvalidOperationException("The font does not cover the text.");
 
-Console.WriteLine($"Original: {fontData.Length:N0} bytes");
-Console.WriteLine($"Subset: {result.FontData.Length:N0} bytes");
-Console.WriteLine($"Glyphs: {result.OriginalGlyphCount} -> {result.RetainedGlyphCount}");
+var result = FontSubsetter.Subset(bytes, used);
+ushort Remap(ushort oldId) =>
+    result.GlyphIdMap.Count == 0 ? oldId : result.GlyphIdMap[oldId];
+Console.WriteLine($"{result.OriginalGlyphCount} -> {result.RetainedGlyphCount}");
+Console.WriteLine($"H uses subset glyph {Remap(font.GetGlyphIndex('H'))}");
+File.WriteAllBytes("Hello-subset.ttf", result.FontData);
 ```
 
----
+## Inputs and results
 
-## FontSubsetter API
+| Input | Result |
+|---|---|
+| TrueType TTF | Supported |
+| TrueType variable font | Default instance; variation tables dropped |
+| Name-keyed CFF OTF | Supported; subroutines kept whole |
+| CID-keyed CFF or deprecated `seac` glyphs | `NotSupportedException` |
+| CFF2 | `NotSupportedException` |
+| TTC/OTC bytes | Supply a zero-based member index |
+| Parsed collection member | Supported using retained standalone member bytes |
+| WOFF1 wrapping TrueType or supported CFF | Decoded and subset |
+| WOFF2 | `NotSupportedException` |
+| Unrecognized data or typeface without retained source bytes | `NotSupportedException` |
+
+Overloads:
 
 ```csharp
-public static class FontSubsetter
-{
-    // Subset from raw font bytes
-    public static SubsetResult Subset(byte[] fontData, ISet<ushort> usedGlyphIds);
-
-    // Subset from parsed Typeface
-    public static SubsetResult Subset(Typeface typeface, ISet<ushort> usedGlyphIds);
-
-    // Generate 6-character random prefix for PDF naming (e.g., "ABCDEF")
-    public static string GenerateSubsetPrefix();
-}
+FontSubsetter.Subset(fontBytes, usedGlyphIds);
+FontSubsetter.Subset(collectionBytes, fontIndex, usedGlyphIds);
+FontSubsetter.Subset(typeface, usedGlyphIds);
 ```
 
-### SubsetResult
+Output is plain TrueType sfnt or CFF `OTTO`, never WOFF. When the whole font is retained, `GlyphIdMap` is empty and IDs are unchanged. Certain recognized sfnt inputs without usable outline tables are also returned whole. Check the result rather than assuming a reduction.
+
+`SubsetResult` contains `FontData`, `GlyphIdMap`, `RetainedGlyphCount`, `OriginalGlyphCount`, and `SubsetPrefix`. A generated prefix is six uppercase letters **plus `+`**, such as `ABCDEF+`; it is empty for an unchanged font. `GenerateSubsetPrefix()` is public and uses thread-safe `Random.Shared`.
+
+## Tables and dependencies
+
+- Retains relevant metrics, naming, OS/2 licensing bits, and TrueType hinting tables.
+- Rebuilds outlines, glyph metrics, offsets, glyph counts, and checksums including `head.checkSumAdjustment`.
+- Makes `post` version 3 without names; CFF charset names survive.
+- Reduces `cmap` to the terminator-only table and drops GSUB/GPOS/GDEF/kern.
+- Resolves TrueType composite dependencies from source bytes inside the subsetter.
+
+`GlyphCollector.Collect` only gathers the initial valid IDs and glyph zero from the parsed model. It does **not** resolve raw composite references; you do not need to call it before subsetting.
+
+`TtfWriter` is a public low-level sfnt serializer with `TtfWriter()`, `TtfWriter(uint)`, `AddTable`, and `Build`. It sorts tables, aligns data, and writes checksums; callers remain responsible for supplying semantically consistent table data.
+
+## PDF integration
 
 ```csharp
-public record SubsetResult(
-    byte[] FontData,                         // Subsetted TTF binary
-    Dictionary<ushort, ushort> GlyphIdMap,   // Old glyph ID -> new contiguous ID
-    int RetainedGlyphCount,                  // Glyphs in subset (including .notdef)
-    int OriginalGlyphCount,                  // Glyphs in original font
-    string SubsetPrefix);                    // 6-char prefix for PDF naming
+string pdfFontName = result.SubsetPrefix + (font.PostScriptName ?? "EmbeddedFont");
 ```
 
----
+Do not add another `+`. Your PDF writer chooses the appropriate font stream/dictionaries for TrueType versus CFF, remaps content IDs, provides width entries and CID-to-GID mapping where needed, and embeds a ToUnicode stream. See [Font Metrics](Font-Metrics) for a single-BMP-scalar mapping example.
 
-## Collecting Used Glyphs
-
-Before subsetting, you need to know which glyphs are used. Map your text characters to glyph IDs:
-
-```csharp
-var reader = new OpenFontReader();
-using var stream = new MemoryStream(fontData);
-var typeface = reader.Read(stream);
-
-// Collect glyphs for your document text
-var usedGlyphs = new HashSet<ushort> { 0 }; // Always include .notdef (glyph 0)
-
-string documentText = "Hello World! This is my PDF content.";
-foreach (char c in documentText)
-{
-    ushort gid = typeface.GetGlyphIndex(c);
-    if (gid > 0)
-        usedGlyphs.Add(gid);
-}
-
-var result = FontSubsetter.Subset(fontData, usedGlyphs);
-```
-
----
-
-## Glyph ID Remapping
-
-The subsetter remaps glyph IDs to be contiguous (0, 1, 2, 3...) since gaps would waste space in the output tables. The `GlyphIdMap` provides the old-to-new mapping:
-
-```csharp
-var result = FontSubsetter.Subset(fontData, usedGlyphs);
-
-foreach (var (oldId, newId) in result.GlyphIdMap)
-{
-    Console.WriteLine($"  Glyph {oldId} -> {newId}");
-}
-// Output:
-//   Glyph 0 -> 0      (.notdef stays at 0)
-//   Glyph 43 -> 1
-//   Glyph 72 -> 2
-//   Glyph 79 -> 3
-//   Glyph 82 -> 4
-```
-
-Use this map to update glyph references in your PDF content streams and CMap entries.
-
----
-
-## GlyphCollector
-
-The `GlyphCollector` resolves composite glyph dependencies. Composite glyphs (like accented characters) reference other glyphs as components. The collector ensures all dependencies are included:
-
-```csharp
-using OpenFontSharp.Subsetting;
-
-// Automatically includes composite glyph dependencies
-IReadOnlyList<ushort> allNeeded = GlyphCollector.Collect(typeface, usedGlyphs);
-// May include more glyphs than usedGlyphs if composites reference other glyphs
-```
-
-**Note:** `FontSubsetter.Subset()` calls `GlyphCollector` internally -- you don't need to call it separately.
-
----
-
-## TtfWriter (Low-Level)
-
-For advanced use cases, `TtfWriter` builds a TTF binary from individual tables:
-
-```csharp
-using OpenFontSharp.Subsetting;
-
-var writer = new TtfWriter();
-writer.AddTable("head", headBytes);   // Each tag must be 4 chars
-writer.AddTable("hhea", hheaBytes);
-writer.AddTable("maxp", maxpBytes);
-writer.AddTable("cmap", cmapBytes);
-writer.AddTable("glyf", glyfBytes);
-writer.AddTable("loca", locaBytes);
-writer.AddTable("hmtx", hmtxBytes);
-
-byte[] ttfBinary = writer.Build();
-// Produces a valid TTF with sorted tables, checksums, and padding
-```
-
----
-
-## Tables Rebuilt During Subsetting
-
-The subsetter rebuilds these TTF tables with only the retained glyphs:
-
-| Table | Description |
-|-------|-------------|
-| `head` | Updated checksum adjustment |
-| `hhea` | Updated numberOfHMetrics |
-| `maxp` | Updated numGlyphs |
-| `OS/2` | Copied from original |
-| `name` | Copied from original |
-| `cmap` | Rebuilt with remapped glyph IDs |
-| `glyf` | Only retained glyph outlines |
-| `loca` | Rebuilt glyph offset table |
-| `hmtx` | Only retained glyph metrics |
-| `post` | Minimal format 3.0 (no names) |
-
----
-
-## PDF Integration
-
-For PDF embedding, use the subset prefix in the font name:
-
-```csharp
-var result = FontSubsetter.Subset(fontData, usedGlyphs);
-
-// PDF convention: "ABCDEF+FontName"
-string pdfFontName = $"{result.SubsetPrefix}+Roboto-Regular";
-
-// Embed result.FontData as the FontFile2 stream
-// Use result.GlyphIdMap to remap glyph IDs in content streams
-```
-
----
-
-## Limitations
-
-- **TTF only** -- CFF/OTF fonts are returned unchanged (full embedding)
-- **No OpenType feature preservation** -- GSUB/GPOS tables are not included in the subset
-- **Composite glyphs** -- Automatically resolved via GlyphCollector
-
----
-
-## See Also
-
-- [Getting Started](Getting-Started) -- Installation and quick start
-- [Typeface API](Typeface-API) -- Glyph lookup and metrics
-- [Font Metrics](Font-Metrics) -- ToUnicode CMap generation
+Respect font licenses and embedding permissions. Size reduction depends on the retained glyphs, hinting, and retained CFF subroutines; no percentage is guaranteed.

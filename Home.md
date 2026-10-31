@@ -1,63 +1,64 @@
 # OpenFontSharp
 
-**OpenFontSharp** is a lightweight, pure C# font reading library with zero external dependencies. It supports reading TrueType (TTF), OpenType (OTF), WOFF, WOFF2, and TrueType Collection (TTC) font files.
+OpenFontSharp is a lightweight, pure C# library for reading font metadata, character mappings, outlines, and OpenType tables. It targets .NET 10 and runs on Windows, Linux, and macOS without installed system fonts or native dependencies.
 
-## Features
+## Features and use cases
 
-- **Font Reading** -- Parse all major font formats (TTF, OTF, WOFF, WOFF2, TTC)
-- **Metadata Extraction** -- Font names, styles, metrics, supported scripts
-- **Glyph Access** -- Unicode-to-glyph mapping, glyph outlines, bounding boxes
-- **Text Shaping** -- Basic Latin shaping with GSUB ligatures and kerning (pure C#)
-- **Font Subsetting** -- Strip unused glyphs for PDF embedding (30-60% size reduction)
-- **Text Measurement** -- Calculate text width at any font size
-- **Kerning** -- Kern table and GPOS pair adjustment support
-- **Color Fonts** -- COLR/CPAL palette system
-- **SVG Glyphs** -- SVG table support
-- **Variable Fonts** -- FVAR/GVAR/STAT variation support
-- **Math Layout** -- MATH table for mathematical typesetting
-- **Memory Optimization** -- Trim/restore for layout-only scenarios
-- **ToUnicode CMap** -- Generate PDF-compatible CMap streams
+| Feature | Use case |
+|---|---|
+| Font and collection previews | Font pickers and metadata inventories |
+| Character mapping, glyph outlines, and metrics | Coverage inspection and application-defined rendering |
+| Basic GSUB substitution and legacy kern adjustments | Simple document text |
+| TrueType and name-keyed CFF subsetting | Smaller glyph-addressed PDF font embedding |
+| ToUnicode CMap helper | PDF extraction mappings for single BMP scalars |
+| Color, SVG, bitmap, and MATH table access | Building format-specific rendering or layout integrations |
+| Trim and restore | Keeping layout metrics while unloading outlines |
 
-## Quick Start
+This is not a PDF writer, complete layout engine, or ready-made rasterizer. GPOS tables are parsed, but the basic shaper does not apply GPOS positioning. WOFF2 transformed-outline decoding is incomplete. Variable-font table parsing does not imply arbitrary-instance rendering. Subset size reduction depends on the font and requested glyphs; no percentage is guaranteed.
+
+## Quick start
+
+```shell
+dotnet add package OpenFontSharp --version 1.2.0
+```
 
 ```csharp
 using OpenFontSharp;
+using OpenFontSharp.Metrics;
 
-var reader = new OpenFontReader();
 using var stream = File.OpenRead("Roboto-Regular.ttf");
-var typeface = reader.Read(stream);
-
-Console.WriteLine($"Font: {typeface.Name}");
-Console.WriteLine($"Style: {typeface.FontSubFamily}");
-Console.WriteLine($"Glyphs: {typeface.GlyphCount}");
-Console.WriteLine($"Units/Em: {typeface.UnitsPerEm}");
+var font = new OpenFontReader().Read(stream)
+    ?? throw new InvalidOperationException("The font could not be decoded.");
+Console.WriteLine($"{font.Name ?? "(unnamed)"}: {font.GlyphCount} glyphs");
+Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 ```
 
-## Installation
+The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
 
-OpenFontSharp is available as a Git submodule or can be referenced directly as a project:
+## Version 1.2.0
 
-```xml
-<ProjectReference Include="lib/OpenFontSharp/src/OpenFontSharp/OpenFontSharp.csproj" />
-```
+- Subsetting supports name-keyed CFF, WOFF1, and indexed collection members.
+- Unsupported subset formats fail explicitly; output checksums and collection-member extraction are corrected.
+- XML API documentation ships in the package.
+- Accurate nullable reference metadata describes genuinely optional state. CLR signatures are preserved, but callers using nullable warnings-as-errors may need presence guards.
 
-## Requirements
+See [Compatibility](Compatibility), the [changelog](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/CHANGELOG.md), and [tested README workflows](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/README.md).
 
-- .NET 10 / C# 13
-- Zero external dependencies
+## Guides
 
-## Wiki Pages
-
-- [Getting Started](Getting-Started) -- Installation and first steps
-- [Reading Fonts](Reading-Fonts) -- Loading TTF, OTF, WOFF, TTC files
-- [Typeface API](Typeface-API) -- Core Typeface class reference
-- [Font Subsetting](Font-Subsetting) -- Subset fonts for PDF embedding
-- [Text Shaping](Text-Shaping) -- Latin text shaping and script detection
-- [Font Metrics](Font-Metrics) -- Text measurement and font info
-- [Kerning](Kerning) -- Kerning pairs and GPOS positioning
-- [Advanced Features](Advanced-Features) -- Color fonts, SVG, variable fonts, math
-- [API Reference](API-Reference) -- Complete public API listing
+- [Getting Started](Getting-Started)
+- [Reading Fonts](Reading-Fonts)
+- [Typeface API](Typeface-API)
+- [Font Subsetting](Font-Subsetting)
+- [Text Shaping](Text-Shaping)
+- [Font Metrics](Font-Metrics)
+- [Kerning](Kerning)
+- [Advanced Features](Advanced-Features)
+- [API Reference](API-Reference)
+- [Compatibility](Compatibility)
 
 ## License
 
-LGPL-3.0
+**MIT**, as declared in the repository [LICENSE.md](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/LICENSE.md). The previous wiki label "LGPL-3.0" was incorrect.
+
+Retain applicable upstream component notices listed in the [README](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/README.md#license) and source headers. Font files have their own licenses and embedding permissions.

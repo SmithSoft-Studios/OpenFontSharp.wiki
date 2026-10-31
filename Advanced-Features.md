@@ -1,227 +1,69 @@
 # Advanced Features
 
-OpenFontSharp supports advanced OpenType features including color fonts, SVG glyphs, variable fonts, mathematical typesetting, and bitmap fonts.
+OpenFontSharp exposes parsed OpenType data for application-defined rendering and layout. Table access is not a promise of complete support for every table version or a built-in renderer.
 
----
-
-## Color Fonts (COLR/CPAL)
-
-Color fonts use layered glyphs with color palettes. OpenFontSharp parses both the COLR (layer definitions) and CPAL (color palettes) tables.
+## Color layers and palettes
 
 ```csharp
-// Check for color font support
-bool hasColor = typeface.HasColorTable();
+if (!font.IsTrimmed() && font.COLRTable is { } layers && font.CPALTable is { } palettes)
+    Console.WriteLine("Color layer and palette tables are loaded.");
+```
 
-// Access tables directly
-COLR colr = typeface.COLRTable;
-CPAL cpal = typeface.CPALTable;
+COLR/CPAL data is optional and can be unloaded during trimming. The cached `HasColorTable()` flag can remain set after data is unloaded; check the actual tables.
 
-if (colr != null && cpal != null)
+## SVG and bitmap glyphs
+
+```csharp
+if (!font.IsTrimmed() && font.HasSvgTable())
 {
-    // Color font data is available for rendering
-    Console.WriteLine("Color font detected");
+    var output = new System.Text.StringBuilder();
+    font.ReadSvgContent(font.GetGlyphIndex('A'), output);
+    Console.WriteLine(output.ToString());
 }
-```
 
----
-
-## SVG Glyphs
-
-Some fonts include SVG outlines for glyphs (commonly used for emoji):
-
-```csharp
-// Check for SVG table
-bool hasSvg = typeface.HasSvgTable();
-
-if (hasSvg)
+if (!font.IsTrimmed() && font.IsBitmapFont)
 {
-    ushort glyphId = typeface.GetGlyphIndex(0x1F600); // Smiley emoji
-    var sb = new StringBuilder();
-    typeface.ReadSvgContent(glyphId, sb);
-
-    string svgData = sb.ToString();
-    // svgData contains the SVG XML for the glyph
-}
-```
-
----
-
-## Variable Fonts
-
-Variable fonts contain variation axes (weight, width, slant, etc.) that allow smooth interpolation between design extremes.
-
-### Detecting Variable Fonts
-
-```csharp
-// Read with variation support
-var typeface = reader.Read(stream, readFlags: ReadFlags.Full | ReadFlags.Variation);
-```
-
-### Variation Tables Parsed
-
-| Table | Description |
-|-------|-------------|
-| `FVAR` | Font variation axes (weight, width, etc.) |
-| `GVAR` | Glyph outline variations |
-| `STAT` | Style attributes (axis labels) |
-| `CVAR` | Control value table variations |
-| `HVAR` | Horizontal metrics variations |
-| `MVAR` | Global metrics variations |
-| `AVAR` | Axis variation normalization |
-
----
-
-## Mathematical Typesetting (MATH)
-
-Fonts with MATH tables (e.g., STIX, Cambria Math) provide constants and glyph info for mathematical layout:
-
-```csharp
-// Check for math table
-bool hasMath = typeface.HasMathTable();
-
-if (hasMath)
-{
-    // Global math constants
-    MathConstants consts = typeface.MathConsts;
-
-    // Per-glyph math info
-    ushort integralGlyph = typeface.GetGlyphIndex(0x222B); // Integral sign
-    MathGlyphInfo mathInfo = typeface.GetMathGlyphInfo(integralGlyph);
-}
-```
-
----
-
-## Bitmap Fonts (CBDT/CBLC)
-
-Some fonts include embedded bitmap glyphs (common in emoji fonts):
-
-```csharp
-bool isBitmap = typeface.IsBitmapFont;
-
-if (isBitmap)
-{
-    Glyph glyph = typeface.GetGlyph(glyphId);
     using var output = new MemoryStream();
-    typeface.ReadBitmapContent(glyph, output);
-
-    byte[] bitmapData = output.ToArray();
-    // bitmapData contains the raw bitmap image
+    font.ReadBitmapContent(font.GetGlyph(font.GetGlyphIndex('A')), output);
+    byte[] encodedImage = output.ToArray();
 }
 ```
 
----
+The selected glyph may not have an SVG document; output can remain empty. Bitmap methods copy encoded image data rather than render pixels. Bitmap support and legacy image-format decoders are incomplete. Cached format flags are not proof that image data is currently loaded.
 
-## Language and Script Support
-
-Query which scripts and languages a font supports:
+## Mathematical data
 
 ```csharp
-Languages langs = typeface.Languages;
-// Contains information about supported OpenType script/language tags
-```
-
----
-
-## OS/2 Table Details
-
-Access detailed OS/2 metrics:
-
-```csharp
-OS2Table os2 = typeface.OS2Table;
-
-// Style flags
-OS2FsSelection sel = os2.fsSelection;
-Console.WriteLine($"Bold: {sel.IsBold}");
-Console.WriteLine($"Italic: {sel.IsItalic}");
-Console.WriteLine($"Regular: {sel.IsRegular}");
-Console.WriteLine($"Oblique: {sel.IsOblique}");
-Console.WriteLine($"Use Typo Metrics: {sel.USE_TYPO_METRICS}");
-
-// Translated style
-TranslatedOS2FontStyle style = typeface.TranslateOS2FontStyle();
-```
-
-### Width Classes
-
-```csharp
-OS2WidthClass width = Typeface.TranslateOS2WidthClass(os2.usWidthClass);
-// UltraCondensed, ExtraCondensed, Condensed, SemiCondensed,
-// Normal/Medium, SemiExpanded, Expanded, ExtraExpanded, UltraExpanded
-```
-
----
-
-## Memory Optimization (Trim/Restore)
-
-For applications that cache many fonts but only need layout metrics, trim typefaces to reduce memory:
-
-```csharp
-// Trim: discard glyph outlines and instructions
-RestoreTicket ticket = typeface.TrimDown();
-
-// Check trim state
-bool isTrimmed = typeface.IsTrimmed();      // true
-TrimMode mode = typeface.GetTrimMode();     // EssentailLayoutInfo
-
-// Glyph lookup still works (returns metrics, not outlines)
-ushort advance = typeface.GetAdvanceWidthFromGlyphIndex(glyphId); // Still works
-
-// Restore when full glyph data is needed
-using var stream = File.OpenRead("font.ttf");
-typeface.RestoreUp(ticket, stream);
-
-// Or with explicit reader
-typeface.RestoreUp(ticket, new OpenFontReader(), stream);
-```
-
-### TrimMode
-
-```csharp
-public enum TrimMode
+if (font.MathConsts is { } constants)
 {
-    No,                    // Full glyph data available
-    EssentailLayoutInfo,   // Only layout metrics retained
-    Restored               // Restored from trimmed state
+    ushort integral = font.GetGlyphIndex(0x222B);
+    var glyphMath = font.GetGlyph(integral).MathGlyphInfo;
+    Console.WriteLine(glyphMath is null ? "No glyph math data" : "Glyph math data available");
 }
 ```
 
----
+MATH constants and glyph information can be absent. `GetMathGlyphInfo(id)` requires a loaded MATH glyph array and a valid index. Layout decisions and mathematical typesetting are supplied by your application.
 
-## PostScript Glyph Names
+## Variable fonts
 
-Access the Adobe Glyph List for PostScript name lookups:
+The reader has parsers for variation-related tables, including fvar, gvar, STAT, cvar, HVAR, MVAR, and avar. Some paths are incomplete, and tables are not all retained as public Typeface objects. There is no documented complete arbitrary-axis-instance rendering workflow.
 
-```csharp
-// Get glyph name from glyph index
-string name = typeface.GetGlyphName(glyphId); // e.g., "A", "fi", "space"
+`ReadFlags.Variation` does not enable a special loading mode: the flags are currently reserved. TrueType variable-font subsetting retains the **default instance** and drops variation tables. CFF2 subsetting is unsupported.
 
-// Look up glyph by PostScript name
-ushort glyphId = typeface.GetGlyphIndexByName("ampersand");
-Glyph glyph = typeface.GetGlyphByName("ampersand");
-
-// Enumerate all named glyphs
-foreach (var map in typeface.GetGlyphNameIter())
-{
-    Console.WriteLine($"  [{map.GlyphIndex}] {map.GlyphName}");
-}
-```
-
----
-
-## Grid-Fitting (gasp Table)
-
-The `gasp` table provides grid-fitting and scan-conversion hints:
+## Style and coverage
 
 ```csharp
-Gasp gasp = typeface.GaspTable;
-// Provides per-size hints for rasterization quality
+var selection = new OS2FsSelection(font.OS2Table.fsSelection);
+Console.WriteLine($"Bold: {selection.IsBold}; italic: {selection.IsItalic}");
+var style = font.TranslateOS2FontStyle();
+var width = TypefaceExtensions.TranslateOS2WidthClass(font.OS2Table.usWidthClass);
+bool mapsA = font.Languages.ContainGlyphForUnicode('A');
 ```
 
----
+Language tag arrays and GSUB/GPOS script lists can be null when undeclared. Coverage declarations do not replace actual glyph lookup. The width helper retains its legacy behavior: values of 9 or greater return `Unknown`.
 
-## See Also
+## Trim and restore
 
-- [Typeface API](Typeface-API) -- Complete Typeface reference
-- [Reading Fonts](Reading-Fonts) -- Parsed table list
-- [Font Metrics](Font-Metrics) -- Measurement utilities
+Trimming replaces glyphs with layout-only copies and unloads outlines and related data. IDs, bounds, and advances remain usable. Keep the first non-null ticket and restore using the original font in a fresh stream; check `IsTrimmed()` afterward because header mismatch leaves it trimmed.
+
+See [Typeface API](Typeface-API), [Reading Fonts](Reading-Fonts), and [Compatibility](Compatibility) for the full example and nullable contracts.

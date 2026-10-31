@@ -1,242 +1,68 @@
 # API Reference
 
-Complete listing of all public types in OpenFontSharp.
+This is a **public API overview**, not a complete listing of every low-level table member. Version 1.2.0 ships XML documentation in `lib/net10.0/OpenFontSharp.xml`; use IntelliSense and the [source](https://github.com/SmithSoft-Studios/OpenFontSharp/tree/main/src/OpenFontSharp) for detailed parameters, returns, exceptions, and format preconditions.
 
----
+## Reading and core data
 
-## Core Classes
+| API | Contract |
+|---|---|
+| `OpenFontReader.Read(Stream, int, ReadFlags)` | Returns `Typeface?`; closes the stream; member offset selects a collection font |
+| `OpenFontReader.ReadPreview(Stream)` | Returns `PreviewFontInfo?`; closes the stream |
+| `Typeface.GetGlyphIndex(int)` | Unicode cmap lookup; zero means unmapped |
+| `GetGlyphIndex(int, int, out bool)` | Variation-selector sequence lookup, not GSUB ligature shaping |
+| `Typeface.GetGlyph(ushort)` | Glyph lookup with glyph-zero fallback for out-of-range IDs |
+| `GetAdvanceWidthFromGlyphIndex`, `GetLeftSideBearing` | Horizontal metrics in font design units |
+| `GetGlyphName` | Nullable PostScript glyph name |
+| `GetGlyphByName`, `GetGlyphIndexByName`, `GetGlyphNameIter` | Name lookup/enumeration with format-specific preconditions |
+| `GetKernDistance`, `GetAllKerningPairs` | Legacy kern only, not GPOS enumeration |
+| `GetOriginalFontData` | Nullable retained source bytes; collection member becomes standalone sfnt |
+| `TrimDown`, `RestoreUp`, `IsTrimmed`, `GetTrimMode` | Extension methods for retention; trim ticket is nullable on repeated trim |
 
-### OpenFontReader
+`ReadFlags` values exist but currently do not restrict loading. Signature detection helpers are internal, not public `OpenFontReader.IsWoff/IsWoff2/IsTtcf` methods.
 
-| Member | Description |
-|--------|-------------|
-| `Read(Stream, int, ReadFlags)` | Read font from stream, returns `Typeface` |
-| `ReadPreview(Stream)` | Fast metadata preview, returns `PreviewFontInfo` |
-| `IsTtcf(ushort, ushort)` | Detect TrueType Collection format |
-| `IsWoff(ushort, ushort)` | Detect WOFF 1.0 format |
-| `IsWoff2(ushort, ushort)` | Detect WOFF 2.0 format |
+`PreviewFontInfo` has optional names and member-specific tables. Use `MemberCount` and `GetMember` only when `IsFontCollection` is true. See [Reading Fonts](Reading-Fonts).
 
-### Typeface
+`Glyph` exposes `GlyphIndex`, `Bounds`, `OriginalAdvanceWidth`, nullable `EndPoints` / `GlyphPoints`, `GlyphClass`, `HasGlyphInstructions`, `IsCffGlyph`, nullable `GetCff1GlyphData`, and optional `MathGlyphInfo`. Its instruction buffer is internal.
 
-See [Typeface API](Typeface-API) for full reference.
+`GlyphNameMap` uses public fields `glyphIndex` and nullable `glyphName`. `Bounds` and `GlyphPointF` describe outlines in design units. `IGlyphTranslator` receives move, line, quadratic/cubic curve, and contour callbacks.
 
-**Key properties:** `Name`, `FontSubFamily`, `PostScriptName`, `UnitsPerEm`, `GlyphCount`, `Ascender`, `Descender`, `Bounds`, `HasTtfOutline`, `IsCffFont`
+## Subsetting namespace
 
-**Key methods:** `GetGlyphIndex()`, `GetGlyph()`, `GetGlyphName()`, `GetAdvanceWidthFromGlyphIndex()`, `GetKernDistance()`, `GetAllKerningPairs()`, `CollectUnicode()`, `CalculateScaleToPixel()`
+| API | Contract |
+|---|---|
+| `FontSubsetter.Subset(byte[], ISet<ushort>)` | Standalone sfnt or WOFF1 |
+| `FontSubsetter.Subset(byte[], int, ISet<ushort>)` | Indexed collection member |
+| `FontSubsetter.Subset(Typeface, ISet<ushort>)` | Uses retained original bytes |
+| `FontSubsetter.GenerateSubsetPrefix()` | Six uppercase letters followed by `+` |
+| `GlyphCollector.Collect` | Initial valid glyph IDs and glyph zero; raw composites resolved by subsetter |
+| `TtfWriter`, `AddTable`, `Build` | Low-level sfnt serialization; caller supplies consistent tables |
 
-### PreviewFontInfo
+`SubsetResult.FontData` is standalone TrueType or CFF sfnt. `GlyphIdMap` remaps old IDs; empty means unchanged IDs. Counts describe original/retained glyphs. `SubsetPrefix` is empty for an unchanged font.
 
-| Member | Description |
-|--------|-------------|
-| `Name` | Font family name |
-| `SubFamilyName` | Style (Regular, Bold, etc.) |
-| `PostScriptName` | PostScript identifier |
-| `WeightClass` | CSS weight value (400=Regular, 700=Bold) |
-| `WidthClass` | Width class value |
-| `OS2FsSelection` | Style flags (Bold, Italic, etc.) |
-| `IsFontCollection` | True if TTC file |
-| `MemberCount` | Number of fonts in TTC |
-| `GetMember(int)` | Get TTC member info |
-| `IsWebFont` | True if WOFF/WOFF2 |
+See [Font Subsetting](Font-Subsetting) for format exceptions, dropped layout/variation tables, and glyph-addressed embedding requirements.
 
----
+## Shaping namespace
 
-## Subsetting (OpenFontSharp.Subsetting)
+- `BasicLatinShaper.Shape(Typeface, string)` returns `ShapingResult` with `GlyphIds`, design-unit `Advances`, and `RequiresComplexShaping`.
+- `ScriptDetector.RequiresComplexShaping(string)` / `(ReadOnlySpan<char>)` flag selected script ranges, not all unsupported layouts.
+- The basic shaper uses UTF-16 characters, available GSUB substitutions, and legacy kern. It does not apply GPOS, bidi, full complex shaping, or source clusters.
 
-### FontSubsetter (static)
+See [Text Shaping](Text-Shaping).
 
-| Member | Description |
-|--------|-------------|
-| `Subset(byte[], ISet<ushort>)` | Subset from raw bytes |
-| `Subset(Typeface, ISet<ushort>)` | Subset from parsed Typeface |
-| `GenerateSubsetPrefix()` | Random 6-char prefix for PDF naming |
+## Metrics namespace
 
-### SubsetResult (record)
+- `FontLoader.LoadFromFile`, `LoadFromBytes`, and `FromTypeface` return `FontInfo`.
+- `FontInfo.GlyphWidths` is glyph-ID indexed; `XHeight` is currently zero from the loader.
+- `TextMeasurer.MeasureWidth(Typeface, string, double)` maps Unicode runes without shaping or kerning.
+- The `FontInfo` measurement overload is legacy character-indexed, **not** a cmap-based measurement method.
+- `ToUnicodeCMapBuilder.Build(IDictionary<int, int>)` emits single-BMP-scalar PDF CID mappings, not supplementary or multi-character encoding.
 
-| Member | Type | Description |
-|--------|------|-------------|
-| `FontData` | `byte[]` | Subsetted TTF binary |
-| `GlyphIdMap` | `Dictionary<ushort, ushort>` | Old -> new glyph ID mapping |
-| `RetainedGlyphCount` | `int` | Glyphs in subset |
-| `OriginalGlyphCount` | `int` | Glyphs in original font |
-| `SubsetPrefix` | `string` | 6-char prefix |
+See [Font Metrics](Font-Metrics).
 
-### GlyphCollector (static)
+## Other public surfaces
 
-| Member | Description |
-|--------|-------------|
-| `Collect(Typeface, ISet<ushort>)` | Collect glyph IDs including composite dependencies |
+OS/2, optional GSUB/GPOS, COLR/CPAL, MATH, language coverage, and CFF data have detailed XML documentation. A parsed table does not imply complete rendering support. Many parser-state tables remain internal.
 
-### TtfWriter
+`OS2FsSelection` wraps raw selection bits; `TranslatedOS2FontStyle` is a separate translated mask. `LineSpacingChoice`, `TrimMode`, `GlyphClassKind`, `OS2WidthClass`, and `KerningSource` preserve their existing names/values. Convenience kerning currently reports only `KerningSource.KernTable`, even though `GPOS` exists in the enum.
 
-| Member | Description |
-|--------|-------------|
-| `AddTable(string, byte[])` | Add a table (4-char tag) |
-| `Build()` | Build complete TTF binary |
-
----
-
-## Shaping (OpenFontSharp.Shaping)
-
-### BasicLatinShaper (static)
-
-| Member | Description |
-|--------|-------------|
-| `Shape(Typeface, string)` | Shape text, returns `ShapingResult` |
-
-### ScriptDetector (static)
-
-| Member | Description |
-|--------|-------------|
-| `RequiresComplexShaping(string)` | Check if text needs complex shaper |
-| `RequiresComplexShaping(ReadOnlySpan<char>)` | Span overload |
-
-### ShapingResult (record)
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `GlyphIds` | `ushort[]` | Shaped glyph IDs |
-| `Advances` | `int[]` | Advance widths (font units) |
-| `RequiresComplexShaping` | `bool` | True if complex scripts detected |
-
----
-
-## Metrics (OpenFontSharp.Metrics)
-
-### FontLoader (static)
-
-| Member | Description |
-|--------|-------------|
-| `LoadFromFile(string)` | Load font info from file path |
-| `LoadFromBytes(byte[])` | Load font info from bytes |
-| `FromTypeface(Typeface, byte[])` | Extract info from parsed Typeface |
-
-### FontInfo (record)
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `FamilyName` | `string` | Font family name |
-| `SubFamily` | `string` | Style name |
-| `Ascent` | `int` | Ascender (font units) |
-| `Descent` | `int` | Descender (font units) |
-| `CapHeight` | `int` | Capital letter height |
-| `XHeight` | `int` | Lowercase x height |
-| `UnitsPerEm` | `int` | Design units per em |
-| `GlyphWidths` | `ushort[]` | Per-glyph advance widths |
-| `GlyphCount` | `int` | Total glyphs |
-| `FontData` | `byte[]` | Raw font binary |
-
-### TextMeasurer (static)
-
-| Member | Description |
-|--------|-------------|
-| `MeasureWidth(Typeface, string, double)` | Measure text width at font size |
-| `MeasureWidth(FontInfo, string, double)` | Measure using FontInfo |
-
-### ToUnicodeCMapBuilder (static)
-
-| Member | Description |
-|--------|-------------|
-| `Build(IDictionary<int, int>)` | Generate PDF CMap from glyph-to-Unicode mapping |
-
----
-
-## Core Types
-
-### Glyph
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `GlyphIndex` | `ushort` | Index in font |
-| `Bounds` | `Bounds` | Bounding box |
-| `OriginalAdvanceWidth` | `ushort` | Advance width |
-| `EndPoints` | `ushort[]` | Contour end indices |
-| `GlyphPoints` | `GlyphPointF[]` | Outline points |
-| `GlyphInstructions` | `byte[]` | TrueType hinting bytecode |
-| `GlyphClass` | `GlyphClassKind` | Base, Ligature, Mark, Component |
-
-### Bounds (readonly struct)
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `XMin` | `short` | Left edge |
-| `YMin` | `short` | Bottom edge |
-| `XMax` | `short` | Right edge |
-| `YMax` | `short` | Top edge |
-
-### KerningPair (readonly record struct)
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `LeftGlyphId` | `ushort` | Left glyph |
-| `RightGlyphId` | `ushort` | Right glyph |
-| `Value` | `short` | Adjustment (font units) |
-| `Source` | `KerningSource` | KernTable or GPOS |
-
----
-
-## Enums
-
-### ReadFlags
-
-| Value | Description |
-|-------|-------------|
-| `Full` | Load all tables (default) |
-| `Name` | Name table only |
-| `Metrics` | Metrics tables only |
-| `AdvancedLayout` | GSUB/GPOS/GDEF |
-| `Variation` | Variation tables |
-
-### TranslatedOS2FontStyle (Flags)
-
-| Value | Description |
-|-------|-------------|
-| `UNSET` | No style |
-| `ITALIC` | Italic |
-| `BOLD` | Bold |
-| `REGULAR` | Regular |
-| `OBLIQUE` | Oblique |
-
-### KerningSource
-
-| Value | Description |
-|-------|-------------|
-| `KernTable` | Legacy kern table |
-| `GPOS` | OpenType GPOS |
-
-### LineSpacingChoice
-
-| Value | Description |
-|-------|-------------|
-| `TypoMetric` | OS/2 typo metrics |
-| `Windows` | Windows metrics |
-| `Mac` | Mac metrics |
-
-### TrimMode
-
-| Value | Description |
-|-------|-------------|
-| `No` | Full data |
-| `EssentailLayoutInfo` | Layout only |
-| `Restored` | Restored from trim |
-
-### OS2WidthClass
-
-| Value | Description |
-|-------|-------------|
-| `UltraCondensed` (1) | Ultra condensed |
-| `ExtraCondensed` (2) | Extra condensed |
-| `Condensed` (3) | Condensed |
-| `SemiCondensed` (4) | Semi condensed |
-| `Normal`/`Medium` (5) | Normal width |
-| `SemiExpanded` (6) | Semi expanded |
-| `Expanded` (7) | Expanded |
-| `ExtraExpanded` (8) | Extra expanded |
-| `UltraExpanded` (9) | Ultra expanded |
-
----
-
-## See Also
-
-- [Typeface API](Typeface-API) -- Detailed Typeface usage
-- [Getting Started](Getting-Started) -- Quick start guide
+See [Typeface API](Typeface-API), [Advanced Features](Advanced-Features), and [Compatibility](Compatibility) for nullable metadata and legacy helper behavior.

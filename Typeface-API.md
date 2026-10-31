@@ -1,284 +1,91 @@
 # Typeface API
 
-The `Typeface` class is the core object returned by `OpenFontReader.Read()`. It provides access to all font data: metadata, metrics, glyphs, kerning, and OpenType layout tables.
+`OpenFontReader.Read` returns `Typeface?`. Check the result before using it. The shipped XML documentation is the detailed API reference; this page covers common workflows.
 
----
+## Metadata and metrics
 
-## Metadata
+- `Name`, `FontSubFamily`, `PostScriptName`, `VersionString`, `UniqueFontIden`, and application-assigned `Filename` are nullable strings.
+- `GlyphCount` includes glyph zero, the missing-glyph entry.
+- `UnitsPerEm`, `Bounds`, `Ascender`, `Descender`, and `LineGap` use font design units.
+- `ClipedAscender` / `ClipedDescender` preserve their historical spelling and expose Windows clipping metrics.
+- `UnderlinePosition` requires a loaded post table.
+- `GetAdvanceWidthFromGlyphIndex` and `GetLeftSideBearing` access glyph-indexed horizontal metrics.
 
-```csharp
-string name = typeface.Name;              // Font family name (e.g., "Roboto")
-string style = typeface.FontSubFamily;    // Style (e.g., "Regular", "Bold Italic")
-string psName = typeface.PostScriptName;  // PostScript name
-string version = typeface.VersionString;  // Version string
-string uniqueId = typeface.UniqueFontIden; // Unique identifier
-```
+`CalculateScaleToPixel(size)` divides by units per em. `CalculateScaleToPixelFromPointSize(points, dpi)` first converts points using 72 points per inch; negative/omitted resolution uses `Typeface.DefaultDpi` (initially 96).
 
-## Font Detection
+Line-spacing overloads differ:
 
-```csharp
-bool isTtf = typeface.HasTtfOutline;  // TrueType outlines (glyf table)
-bool isCff = typeface.IsCffFont;      // PostScript outlines (CFF table)
-bool isBitmap = typeface.IsBitmapFont; // Bitmap glyphs (CBDT/CBLC)
-```
+| Method | Actual behavior |
+|---|---|
+| `CalculateRecommendLineSpacing()` | Windows ascent plus descent (clipping height) |
+| `CalculateRecommendLineSpacing(out choice)` | Typographic ascent minus descent plus gap; choice is always `TypoMetric` |
+| `CalculateLineSpacing(choice)` | Requested convention; Mac adds signed hhea descent as stored |
+| `CalculateMaxLineClipHeight()` | Windows ascent plus descent |
 
----
-
-## Metrics
-
-### Global Metrics
+## Character mapping and outlines
 
 ```csharp
-ushort upm = typeface.UnitsPerEm;       // Design units per em (1000 or 2048)
-short ascender = typeface.Ascender;      // Ascender height (font units)
-short descender = typeface.Descender;    // Descender depth (font units, negative)
-short lineGap = typeface.LineGap;        // Line gap
-
-// Windows clipping metrics
-ushort winAscent = typeface.ClipedAscender;
-ushort winDescent = typeface.ClipedDescender;
-
-// Bounding box
-Bounds bounds = typeface.Bounds;
-// bounds.XMin, bounds.YMin, bounds.XMax, bounds.YMax
-
-// Underline
-short underlinePos = typeface.UnderlinePosition;
-```
-
-### Per-Glyph Metrics
-
-```csharp
-ushort glyphId = typeface.GetGlyphIndex('A');
-
-// Advance width
-ushort advance = typeface.GetAdvanceWidthFromGlyphIndex(glyphId);
-
-// Left side bearing
-short lsb = typeface.GetLeftSideBearing(glyphId);
-```
-
-### Scaling
-
-```csharp
-// Scale factor for target pixel size
-float scale = typeface.CalculateScaleToPixel(16f);
-
-// Scale factor from point size
-float scale = typeface.CalculateScaleToPixelFromPointSize(12f);
-
-// Convert points to pixels
-float pixels = Typeface.ConvPointsToPixels(12f);
-```
-
-### Line Spacing
-
-```csharp
-// Recommended line spacing
-int spacing = typeface.CalculateRecommendLineSpacing();
-
-// With choice info
-int spacing = typeface.CalculateRecommendLineSpacing(out LineSpacingChoice choice);
-// choice = TypoMetric, Windows, or Mac
-
-// Specific line spacing choice
-int typoSpacing = typeface.CalculateLineSpacing(LineSpacingChoice.TypoMetric);
-int winSpacing = typeface.CalculateLineSpacing(LineSpacingChoice.Windows);
-
-// Maximum line clip height
-int maxClip = typeface.CalculateMaxLineClipHeight();
-
-// Check if USE_TYPO_METRICS flag is set
-bool useTypo = typeface.RecommendToUseTypoMetricsForLineSpacing();
-```
-
----
-
-## Glyph Access
-
-### Unicode to Glyph Mapping
-
-```csharp
-// Simple lookup
-ushort glyphId = typeface.GetGlyphIndex('A');        // Returns 0 if not found
-ushort glyphId = typeface.GetGlyphIndex(0x1F600);    // Emoji codepoint
-
-// Contextual lookup (for ligatures)
-ushort glyphId = typeface.GetGlyphIndex('f', 'i', out bool skipNext);
-// If ligature exists: returns fi-ligature glyph, skipNext = true
-```
-
-### Glyph Data
-
-```csharp
-Glyph glyph = typeface.GetGlyph(glyphId);
-
-// Bounding box
-short minX = glyph.MinX;
-short minY = glyph.MinY;
-short maxX = glyph.MaxX;
-short maxY = glyph.MaxY;
-
-// Advance width
-ushort advance = glyph.OriginalAdvanceWidth;
-
-// Glyph class
-GlyphClassKind glyphClass = glyph.GlyphClass;
-// Base, Ligature, Mark, Component
-
-// TrueType outlines (null if CFF font or trimmed)
-ushort[] endPoints = glyph.EndPoints;         // Contour end indices
-GlyphPointF[] points = glyph.GlyphPoints;    // On/off curve points
-byte[] instructions = glyph.GlyphInstructions; // TrueType hinting bytecode
-```
-
-### Glyph Names
-
-```csharp
-// Get PostScript glyph name
-string name = typeface.GetGlyphName(glyphId); // e.g., "A", "fi", "space"
-
-// Look up glyph by name
-Glyph glyph = typeface.GetGlyphByName("ampersand");
-ushort glyphId = typeface.GetGlyphIndexByName("fi");
-
-// Enumerate all glyph names
-foreach (var map in typeface.GetGlyphNameIter())
+ushort id = font.GetGlyphIndex('A'); // Zero when unmapped.
+Glyph glyph = font.GetGlyph(id);    // Out-of-range IDs fall back to glyph zero.
+if (glyph.GlyphPoints is { } points && glyph.EndPoints is { } ends)
 {
-    Console.WriteLine($"Glyph {map.GlyphIndex}: {map.GlyphName}");
+    Console.WriteLine($"{points.Length} points, {ends.Length} contours");
+    // An application-defined IGlyphTranslator can receive TrueType commands:
+    // translator.Read(points, ends, font.CalculateScaleToPixel(24));
+}
+else if (glyph.GetCff1GlyphData() is { } cff)
+{
+    Console.WriteLine(cff.Name ?? "(unnamed CFF glyph)");
 }
 ```
 
-### Unicode Coverage
+`GlyphPoints` and `EndPoints` are nullable for CFF, bitmap, and trimmed glyphs. Empty loaded TrueType arrays are different from missing data. `Glyph.GlyphInstructions` is internal; the public `HasGlyphInstructions` checks whether its buffer is loaded.
+
+`GetGlyphIndex(int)` accepts a Unicode scalar value, including supplementary values supported by the font's cmap. The overload taking a following code point handles **Unicode variation-selector sequences**, not GSUB `fi` ligatures. `skipNextCodepoint` indicates that the sequence consumed the following scalar.
+
+`CollectUnicode` appends character codes; its platform overload appends parallel glyph IDs. Counts may reflect multiple subtables rather than unique Unicode coverage.
+
+## Names
+
+`GetGlyphName(id)` returns `string?`. `GetGlyphIndexByName` returns zero when unknown; `GetGlyphByName` falls back to glyph zero. Non-CFF name enumeration requires a loaded post table.
 
 ```csharp
-// Collect all supported Unicode codepoints
-var unicodes = new List<uint>();
-typeface.CollectUnicode(unicodes);
-Console.WriteLine($"Supports {unicodes.Count} characters");
-
-// Platform-specific with glyph index mapping
-var unicodes = new List<uint>();
-var glyphIndices = new List<ushort>();
-typeface.CollectUnicode(platform: 3, unicodes, glyphIndices);
+foreach (var map in font.GetGlyphNameIter())
+    Console.WriteLine($"{map.glyphIndex}: {map.glyphName}");
 ```
 
----
+`GlyphNameMap` uses lowercase public fields, not `GlyphIndex` / `GlyphName` properties. Its name field can be null.
 
-## Kerning
+## Public versus internal tables
+
+Public surfaces include `OS2Table`, optional `GSUBTable`, `GPOSTable`, `COLRTable`, `CPALTable`, `MathConsts`, `Glyph.MathGlyphInfo`, and `Languages`.
+
+`CmapTable`, `KernTable`, `GaspTable`, `HheaTable`, `MaxProfile`, and `PostTable` are internal Typeface members. Use mapping, metrics, and kerning methods instead of trying to access them from a consumer project. `GetOS2Table()` and `GetNameEntry()` are public extension methods for direct access to those tables.
+
+`TypefaceExtensions.TranslateOS2WidthClass(rawWidth)` preserves a legacy rule returning `Unknown` for values of 9 or greater. It is not a static method on `Typeface`.
+
+Application keys are also extension-container static methods:
 
 ```csharp
-// Get kerning distance between two glyphs
-short kern = typeface.GetKernDistance(leftGlyphId, rightGlyphId);
-// Negative = tighter, positive = looser
+TypefaceExtensions.SetCustomTypefaceKey(font, 42);
+int key = TypefaceExtensions.GetCustomTypefaceKey(font);
+```
 
-// Enumerate all kerning pairs
-IReadOnlyList<KerningPair> pairs = typeface.GetAllKerningPairs();
-foreach (var pair in pairs)
+## Original bytes and retention
+
+`GetOriginalFontData()` returns `byte[]?` when source bytes were retained. Collection member bytes are extracted as standalone sfnt data.
+
+```csharp
+var ticket = font.TrimDown();
+if (ticket is not null)
 {
-    Console.WriteLine($"  {pair.LeftGlyphId} + {pair.RightGlyphId} = {pair.Value} ({pair.Source})");
+    // Bounds, glyph IDs, and horizontal advance metrics remain usable.
+    font.RestoreUp(ticket, File.OpenRead("Roboto-Regular.ttf"));
+    if (font.IsTrimmed())
+        throw new InvalidOperationException("The original font did not restore.");
 }
 ```
 
-```csharp
-public readonly record struct KerningPair(
-    ushort LeftGlyphId,
-    ushort RightGlyphId,
-    short Value,
-    KerningSource Source);  // KernTable or GPOS
+Keep the first non-null ticket: calling `TrimDown` again returns null. Restore with a new stream from the same original font. A header mismatch leaves the typeface trimmed. Format flags can remain set after trimming; check actual optional data and trim state before reading outlines or images.
 
-public enum KerningSource { KernTable, GPOS }
-```
-
----
-
-## OpenType Tables
-
-Direct access to parsed table objects:
-
-```csharp
-OS2Table os2 = typeface.OS2Table;        // OS/2 metrics and style
-Cmap cmap = typeface.CmapTable;          // Character map
-Kern kern = typeface.KernTable;          // Legacy kerning
-Gasp gasp = typeface.GaspTable;          // Grid-fitting
-HorizontalHeader hhea = typeface.HheaTable;
-MaxProfile maxp = typeface.MaxProfile;
-PostTable post = typeface.PostTable;
-
-// Advanced layout
-GSUB gsub = typeface.GSUBTable;          // Glyph substitution
-GPOS gpos = typeface.GPOSTable;         // Glyph positioning
-
-// Color
-COLR colr = typeface.COLRTable;         // Color layers
-CPAL cpal = typeface.CPALTable;         // Color palettes
-```
-
----
-
-## Style Detection
-
-```csharp
-TranslatedOS2FontStyle style = typeface.TranslateOS2FontStyle();
-
-bool isBold = (style & TranslatedOS2FontStyle.BOLD) != 0;
-bool isItalic = (style & TranslatedOS2FontStyle.ITALIC) != 0;
-bool isOblique = (style & TranslatedOS2FontStyle.OBLIQUE) != 0;
-
-// Width class
-OS2WidthClass width = Typeface.TranslateOS2WidthClass(typeface.OS2Table.usWidthClass);
-// UltraCondensed, Condensed, Normal, Expanded, etc.
-```
-
----
-
-## Font Data
-
-```csharp
-// Get original font bytes (if retained during read)
-byte[] data = typeface.GetOriginalFontData();
-
-// Whitespace width
-ushort spaceWidth = typeface.GetWhitespaceWidth();
-```
-
----
-
-## Memory Optimization (Trim/Restore)
-
-For applications that only need layout metrics (not full glyph outlines), trim the typeface to reduce memory:
-
-```csharp
-// Trim: discard glyph outlines, keep only essential layout data
-RestoreTicket ticket = typeface.TrimDown();
-
-bool isTrimmed = typeface.IsTrimmed();  // true
-TrimMode mode = typeface.GetTrimMode(); // EssentailLayoutInfo
-
-// Later: restore full data when needed
-using var stream = File.OpenRead("font.ttf");
-typeface.RestoreUp(ticket, stream);
-
-// Or with explicit reader
-typeface.RestoreUp(ticket, new OpenFontReader(), stream);
-```
-
----
-
-## Custom Key Storage
-
-Attach an integer key to a typeface for application-specific tracking:
-
-```csharp
-int key = Typeface.SetCustomTypefaceKey(typeface, 42);
-int stored = Typeface.GetCustomTypefaceKey(typeface); // 42
-```
-
----
-
-## See Also
-
-- [Reading Fonts](Reading-Fonts) -- Loading font files
-- [Kerning](Kerning) -- Detailed kerning guide
-- [Font Metrics](Font-Metrics) -- Text measurement
-- [Advanced Features](Advanced-Features) -- Color fonts, SVG, variable fonts
+See [Compatibility](Compatibility), [Kerning](Kerning), and [Advanced Features](Advanced-Features).

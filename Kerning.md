@@ -1,115 +1,33 @@
 # Kerning
 
-Kerning adjusts the spacing between specific pairs of glyphs for better visual appearance. OpenFontSharp supports both legacy `kern` table and modern GPOS pair positioning.
-
----
-
-## Quick Start
+OpenFontSharp parses legacy kern and OpenType GPOS data, but its convenience kerning APIs currently use **only the legacy kern table**.
 
 ```csharp
-// Get kerning distance between two glyphs
-ushort leftGlyph = typeface.GetGlyphIndex('A');
-ushort rightGlyph = typeface.GetGlyphIndex('V');
+ushort left = font.GetGlyphIndex('A');
+ushort right = font.GetGlyphIndex('V');
+short adjustment = font.GetKernDistance(left, right);
+Console.WriteLine($"AV adjustment: {adjustment} design units");
 
-short kernValue = typeface.GetKernDistance(leftGlyph, rightGlyph);
-// Negative = tighter (e.g., -80), Positive = looser, Zero = no adjustment
-Console.WriteLine($"AV kerning: {kernValue} font units");
-```
-
----
-
-## Kerning Sources
-
-OpenFontSharp reads kerning data from two sources:
-
-| Source | Table | Description |
-|--------|-------|-------------|
-| Legacy | `kern` | Traditional kerning table (format 0) |
-| Modern | `GPOS` | OpenType pair positioning (format 1) |
-
-The `GetKernDistance` method checks the kern table. For GPOS kerning, use `GetAllKerningPairs()` which returns pairs from both sources.
-
----
-
-## Enumerating All Kerning Pairs
-
-```csharp
-IReadOnlyList<KerningPair> pairs = typeface.GetAllKerningPairs();
-
-Console.WriteLine($"Total kerning pairs: {pairs.Count}");
-
-foreach (var pair in pairs)
+foreach (var pair in font.GetAllKerningPairs())
 {
-    string leftName = typeface.GetGlyphName(pair.LeftGlyphId);
-    string rightName = typeface.GetGlyphName(pair.RightGlyphId);
-
-    Console.WriteLine($"  {leftName} + {rightName} = {pair.Value} ({pair.Source})");
+    string leftName = font.GetGlyphName(pair.LeftGlyphId) ?? pair.LeftGlyphId.ToString();
+    string rightName = font.GetGlyphName(pair.RightGlyphId) ?? pair.RightGlyphId.ToString();
+    Console.WriteLine($"{leftName} + {rightName}: {pair.Value} ({pair.Source})");
 }
 ```
 
-### KerningPair
+`GetKernDistance` returns zero when no kern table exists. `GetAllKerningPairs` returns an empty list in that case; it does **not** enumerate GPOS pairs.
 
-```csharp
-public readonly record struct KerningPair(
-    ushort LeftGlyphId,     // Left glyph in pair
-    ushort RightGlyphId,    // Right glyph in pair
-    short Value,            // Adjustment in font units
-    KerningSource Source);  // Where the pair was found
+`KerningPair` is a readonly record struct with `LeftGlyphId`, `RightGlyphId`, `Value`, and `Source`. `KerningSource` includes `KernTable` and `GPOS`, but that enum does not imply the convenience enumerator produces both sources.
 
-public enum KerningSource
-{
-    KernTable,  // Legacy kern table
-    GPOS        // OpenType GPOS pair adjustment
-}
-```
+## Basic shaping
 
----
+`BasicLatinShaper` adds nonzero legacy pair adjustments to horizontal advances for text not flagged as complex. It does not apply GPOS pair positioning. Avoid applying legacy kerning twice if you already use its advances.
 
-## Applying Kerning to Text
+Values and availability depend on the font. A font may have GPOS kerning without any legacy kern data; a zero legacy adjustment does not prove there is no typographic adjustment.
 
-```csharp
-string text = "AVATAR";
-var glyphIds = new List<ushort>();
-foreach (char c in text)
-    glyphIds.Add(typeface.GetGlyphIndex(c));
+## GPOS integration
 
-// Get base advances
-var advances = new int[glyphIds.Count];
-for (int i = 0; i < glyphIds.Count; i++)
-    advances[i] = typeface.GetAdvanceWidthFromGlyphIndex(glyphIds[i]);
+`font.GPOSTable` is optional parsed layout data. Advanced clients can integrate it with their own positioning engine, selecting scripts, languages, features, and lookups appropriately. OpenFontSharp does not offer a convenience API that flattens all GPOS effects into a complete pair list.
 
-// Apply kerning
-for (int i = 0; i < glyphIds.Count - 1; i++)
-{
-    short kern = typeface.GetKernDistance(glyphIds[i], glyphIds[i + 1]);
-    advances[i] += kern;
-}
-
-// Now advances[] contains kerning-adjusted widths
-```
-
-**Note:** `BasicLatinShaper.Shape()` applies kerning automatically. Use manual kerning only when you need direct control.
-
----
-
-## Common Kerning Pairs
-
-Fonts typically define kerning for combinations like:
-
-| Pair | Typical Value | Reason |
-|------|--------------|--------|
-| AV | -80 | V tucks under A's overhang |
-| AW | -60 | Similar to AV |
-| AT | -80 | T crossbar over A |
-| To | -40 | o tucks under T |
-| Yo | -50 | o tucks under Y |
-| VA | -80 | Mirror of AV |
-| WA | -60 | Mirror of AW |
-| LT | -40 | T overhang near L |
-
----
-
-## See Also
-
-- [Typeface API](Typeface-API) -- GetKernDistance and glyph lookup
-- [Text Shaping](Text-Shaping) -- Automatic kerning via BasicLatinShaper
+For complete shaping and mark placement, use an appropriate full shaping engine. See [Text Shaping](Text-Shaping), [Typeface API](Typeface-API), and [Compatibility](Compatibility).

@@ -1,222 +1,71 @@
 # Reading Fonts
 
-OpenFontSharp reads fonts through the `OpenFontReader` class, which supports TTF, OTF, WOFF, WOFF2, and TTC formats.
-
----
-
-## Basic Font Reading
+## Standalone font
 
 ```csharp
 using OpenFontSharp;
 
 var reader = new OpenFontReader();
-using var stream = File.OpenRead("MyFont.ttf");
-Typeface typeface = reader.Read(stream);
+var font = reader.Read(File.OpenRead("Roboto-Regular.ttf"))
+    ?? throw new InvalidOperationException("The font could not be decoded.");
 ```
 
-### From Byte Array
+Supply a readable, seekable stream. The reader closes it, so use a new stream for each operation. You can pass `new MemoryStream(fontBytes)` instead of a file stream.
+
+`Read` returns null for a collection without a selected member offset or when a decoding path fails. Invalid/unsupported data can also throw; a null check is not a replacement for application error handling.
+
+## Preview and collections
+
+`ReadPreview` reads names, classification, language coverage, and script lists without loading glyph outlines.
 
 ```csharp
-byte[] fontData = File.ReadAllBytes("MyFont.ttf");
-using var stream = new MemoryStream(fontData);
-Typeface typeface = reader.Read(stream);
+var preview = reader.ReadPreview(File.OpenRead("Fonts.ttc"))
+    ?? throw new InvalidOperationException("The preview could not be decoded.");
+
+if (!preview.IsFontCollection)
+    throw new InvalidOperationException("Expected a collection.");
+
+for (int i = 0; i < preview.MemberCount; i++)
+    Console.WriteLine($"{i}: {preview.GetMember(i).Name}");
+
+int offset = preview.GetMember(0).ActualStreamOffset;
+var member = reader.Read(File.OpenRead("Fonts.ttc"), offset)
+    ?? throw new InvalidOperationException("The member could not be decoded.");
 ```
 
-### Read Flags
+Call `MemberCount` and `GetMember` only on collections. A collection-level preview has null `NameEntry` and `OS2Table`; inspect its members instead. Convenience preview strings such as `PostScriptName` return an empty string when unavailable.
 
-Control which tables are parsed for performance optimization:
+The original bytes retained for a parsed collection member are extracted as a standalone sfnt font, so subsetting the member does not embed a broken slice of the collection.
 
-```csharp
-// Full read (default) -- all tables
-var typeface = reader.Read(stream, readFlags: ReadFlags.Full);
+## ReadFlags
 
-// Name only -- fast metadata extraction
-var typeface = reader.Read(stream, readFlags: ReadFlags.Name);
+`Full`, `Name`, `Metrics`, `AdvancedLayout`, and `Variation` exist, but the current implementation does not use them to restrict loading. Do not rely on flags for partial-read performance. Use `ReadPreview` for lightweight metadata.
 
-// Metrics only -- for measurement without outlines
-var typeface = reader.Read(stream, readFlags: ReadFlags.Metrics);
+## WOFF1
 
-// Advanced layout -- GSUB/GPOS/GDEF for shaping
-var typeface = reader.Read(stream, readFlags: ReadFlags.AdvancedLayout);
-```
+Configure the host decoder once at startup:
 
 ```csharp
-[Flags]
-public enum ReadFlags
+using System.IO.Compression;
+using OpenFontSharp.WebFont;
+
+WoffDefaultZlibDecompressFunc.DecompressHandler = (compressed, output) =>
 {
-    Full = 0,              // Load all tables
-    Name = 1,              // Only name table
-    Metrics = 1 << 2,      // Only metrics tables
-    AdvancedLayout = 1 << 3, // GSUB/GPOS/GDEF
-    Variation = 1 << 4     // Variation tables (FVAR, GVAR, etc.)
-}
+    using var input = new MemoryStream(compressed);
+    using var zlib = new ZLibStream(input, CompressionMode.Decompress);
+    zlib.ReadExactly(output);
+    return true;
+};
 ```
 
----
+Then use `Read` with a new WOFF stream. The byte-based WOFF1 subsetter uses built-in .NET zlib decoding and does not require this hook.
 
-## Font Preview (Fast Metadata)
+WOFF2 exposes a host Brotli hook, but transformed TrueType `glyf`/`loca` decoding is incomplete. Convert to TTF/OTF outside this library for outline workflows; the subsetter explicitly rejects WOFF2.
 
-For quick inspection without full parsing, use `ReadPreview`:
+## Table access and detection
 
-```csharp
-PreviewFontInfo preview = reader.ReadPreview(stream);
+The reader detects container signatures internally. `OpenFontReader.IsWoff`, `IsWoff2`, and `IsTtcf` are **not public methods**.
 
-Console.WriteLine($"Name: {preview.Name}");
-Console.WriteLine($"Style: {preview.SubFamilyName}");
-Console.WriteLine($"PostScript: {preview.PostScriptName}");
-Console.WriteLine($"Version: {preview.VersionString}");
-Console.WriteLine($"Weight: {preview.WeightClass}");  // 400 = Regular, 700 = Bold
-Console.WriteLine($"Width: {preview.WidthClass}");
+Public table access includes OS/2, optional GSUB/GPOS and COLR/CPAL, and mathematical glyph data. Parsing a table is not a guarantee of complete rendering support. Some tables and parser helpers are internal; use the [API Reference](API-Reference) and shipped XML documentation rather than assuming every parsed table is public.
 
-// Style flags
-Console.WriteLine($"Bold: {preview.OS2FsSelection.IsBold}");
-Console.WriteLine($"Italic: {preview.OS2FsSelection.IsItalic}");
-Console.WriteLine($"Regular: {preview.OS2FsSelection.IsRegular}");
-Console.WriteLine($"Oblique: {preview.OS2FsSelection.IsOblique}");
-
-// Web font detection
-Console.WriteLine($"Is web font: {preview.IsWebFont}");
-```
-
----
-
-## TrueType Collections (TTC)
-
-TTC files contain multiple fonts. Use `ReadPreview` to enumerate members:
-
-```csharp
-var preview = reader.ReadPreview(stream);
-
-if (preview.IsFontCollection)
-{
-    Console.WriteLine($"Font collection with {preview.MemberCount} fonts:");
-
-    for (int i = 0; i < preview.MemberCount; i++)
-    {
-        var member = preview.GetMember(i);
-        Console.WriteLine($"  [{i}] {member.Name} {member.SubFamilyName}");
-    }
-
-    // Read a specific font from the collection
-    var member0 = preview.GetMember(0);
-    stream.Position = 0; // Reset stream
-    var typeface = reader.Read(stream, member0.ActualStreamOffset);
-}
-```
-
----
-
-## WOFF and WOFF2
-
-WOFF/WOFF2 fonts are automatically detected and decompressed:
-
-```csharp
-// Works exactly the same as TTF
-using var stream = File.OpenRead("font.woff2");
-var typeface = reader.Read(stream);
-
-// Detection helpers
-byte[] header = new byte[4];
-stream.Read(header, 0, 4);
-bool isWoff = OpenFontReader.IsWoff(
-    BitConverter.ToUInt16(header, 0),
-    BitConverter.ToUInt16(header, 2));
-bool isWoff2 = OpenFontReader.IsWoff2(
-    BitConverter.ToUInt16(header, 0),
-    BitConverter.ToUInt16(header, 2));
-```
-
----
-
-## Font Format Detection
-
-```csharp
-// Check format before reading
-byte[] header = new byte[4];
-stream.Read(header, 0, 4);
-ushort u1 = BitConverter.ToUInt16(header, 0);
-ushort u2 = BitConverter.ToUInt16(header, 2);
-
-bool isTtc = OpenFontReader.IsTtcf(u1, u2);   // TrueType Collection
-bool isWoff = OpenFontReader.IsWoff(u1, u2);   // WOFF 1.0
-bool isWoff2 = OpenFontReader.IsWoff2(u1, u2); // WOFF 2.0
-```
-
----
-
-## Parsed Tables
-
-OpenFontSharp parses all standard OpenType tables:
-
-### Essential Tables
-| Table | Description |
-|-------|-------------|
-| `head` | Font header (version, bounds, units per em) |
-| `hhea` | Horizontal metrics header |
-| `maxp` | Maximum profile (glyph count) |
-| `OS/2` | Metrics, weight, width, style flags |
-| `name` | Font naming strings |
-| `cmap` | Character-to-glyph mapping |
-| `hmtx` | Per-glyph horizontal metrics |
-| `post` | PostScript names and glyph names |
-| `glyf`/`loca` | TrueType glyph outlines |
-| `CFF` | PostScript (CFF) outlines |
-
-### Advanced Layout
-| Table | Description |
-|-------|-------------|
-| `GSUB` | Glyph substitution (ligatures, alternates) |
-| `GPOS` | Glyph positioning (kerning, marks) |
-| `GDEF` | Glyph definitions (classes) |
-| `BASE` | Baseline alignment |
-| `JSTF` | Justification |
-| `kern` | Legacy kerning |
-
-### Variation Tables
-| Table | Description |
-|-------|-------------|
-| `FVAR` | Font variation axes |
-| `GVAR` | Glyph variations |
-| `STAT` | Style attributes |
-| `CVAR` | CVT variations |
-| `HVAR` | Horizontal metrics variations |
-| `MVAR` | Metrics variations |
-| `AVAR` | Axis variations |
-
-### Special Tables
-| Table | Description |
-|-------|-------------|
-| `COLR`/`CPAL` | Color fonts |
-| `SVG` | SVG glyph outlines |
-| `MATH` | Mathematical typesetting |
-| `CBDT`/`CBLC` | Embedded bitmap glyphs |
-| `gasp` | Grid-fitting and scan conversion |
-
----
-
-## Error Handling
-
-```csharp
-try
-{
-    var typeface = reader.Read(stream);
-}
-catch (OpenFontNotSupportedException ex)
-{
-    // Font format not recognized or not supported
-    Console.WriteLine($"Unsupported font: {ex.Message}");
-}
-catch (OpenFontException ex)
-{
-    // Parse error in font data
-    Console.WriteLine($"Font error: {ex.Message}");
-}
-```
-
----
-
-## See Also
-
-- [Typeface API](Typeface-API) -- Working with loaded fonts
-- [Font Metrics](Font-Metrics) -- Text measurement
-- [Advanced Features](Advanced-Features) -- Color fonts, variable fonts
+See [Typeface API](Typeface-API), [Advanced Features](Advanced-Features), and [Compatibility](Compatibility).
