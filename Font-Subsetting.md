@@ -34,12 +34,13 @@ File.WriteAllBytes("Hello-subset.ttf", result.FontData);
 | TrueType TTF | Supported |
 | TrueType variable font | Default instance; variation tables dropped |
 | Name-keyed CFF OTF | Supported; subroutines kept whole |
-| CID-keyed CFF or deprecated `seac` glyphs | `NotSupportedException` |
+| CID-keyed CFF | Supported; used CIDs, Font DICTs and FDSelect (formats 0/3) kept; subroutines kept whole |
+| Deprecated `seac` glyphs | `NotSupportedException` |
 | CFF2 | `NotSupportedException` |
 | TTC/OTC bytes | Supply a zero-based member index |
 | Parsed collection member | Supported using retained standalone member bytes |
 | WOFF1 wrapping TrueType or supported CFF | Decoded and subset |
-| WOFF2 | `NotSupportedException` |
+| WOFF2 | Converted with `Woff2Converter`, then subset; needs the host Brotli hook; collections excluded |
 | Unrecognized data or typeface without retained source bytes | `NotSupportedException` |
 
 Overloads:

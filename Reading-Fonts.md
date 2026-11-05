@@ -60,7 +60,7 @@ WoffDefaultZlibDecompressFunc.DecompressHandler = (compressed, output) =>
 
 Then use `Read` with a new WOFF stream. The byte-based WOFF1 subsetter uses built-in .NET zlib decoding and does not require this hook.
 
-WOFF2 exposes a host Brotli hook, but transformed TrueType `glyf`/`loca` decoding is incomplete. Convert to TTF/OTF outside this library for outline workflows; the subsetter explicitly rejects WOFF2.
+WOFF2 needs a host Brotli hook (`Woff2DefaultBrotliDecompressFunc.DecompressHandler`; `System.IO.Compression.BrotliStream` works). `Woff2Converter.ToSfnt(woff2Bytes)` returns plain TTF/OTF bytes, reconstructing transformed `glyf`, `loca` and `hmtx`, and `OpenFontReader` and `FontSubsetter` use it. WOFF2 collections are not supported.
 
 ## Table access and detection
 

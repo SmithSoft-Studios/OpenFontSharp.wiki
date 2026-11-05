@@ -1,6 +1,6 @@
 # API Reference
 
-This is a **public API overview**, not a complete listing of every low-level table member. Version 1.2.0 ships XML documentation in `lib/net10.0/OpenFontSharp.xml`; use IntelliSense and the [source](https://github.com/SmithSoft-Studios/OpenFontSharp/tree/main/src/OpenFontSharp) for detailed parameters, returns, exceptions, and format preconditions.
+This is a **public API overview**, not a complete listing of every low-level table member. Version 1.3.0 ships XML documentation in `lib/net10.0/OpenFontSharp.xml`; use IntelliSense and the [source](https://github.com/SmithSoft-Studios/OpenFontSharp/tree/main/src/OpenFontSharp) for detailed parameters, returns, exceptions, and format preconditions.
 
 ## Reading and core data
 
@@ -15,6 +15,7 @@ This is a **public API overview**, not a complete listing of every low-level tab
 | `GetGlyphName` | Nullable PostScript glyph name |
 | `GetGlyphByName`, `GetGlyphIndexByName`, `GetGlyphNameIter` | Name lookup/enumeration with format-specific preconditions |
 | `GetKernDistance`, `GetAllKerningPairs` | Legacy kern only, not GPOS enumeration |
+| `GetColorLayers`, `PaletteCount`, `GetPalette` | Read-only COLR v0 layers and CPAL v0/v1 palettes (no rendering) |
 | `GetOriginalFontData` | Nullable retained source bytes; collection member becomes standalone sfnt |
 | `TrimDown`, `RestoreUp`, `IsTrimmed`, `GetTrimMode` | Extension methods for retention; trim ticket is nullable on repeated trim |
 
@@ -30,7 +31,8 @@ This is a **public API overview**, not a complete listing of every low-level tab
 
 | API | Contract |
 |---|---|
-| `FontSubsetter.Subset(byte[], ISet<ushort>)` | Standalone sfnt or WOFF1 |
+| `FontSubsetter.Subset(byte[], ISet<ushort>)` | Standalone sfnt, WOFF1, or WOFF2 (needs the host Brotli hook) |
+| `Woff2Converter.ToSfnt(byte[])` | Standalone WOFF2 to plain TTF/OTF bytes |
 | `FontSubsetter.Subset(byte[], int, ISet<ushort>)` | Indexed collection member |
 | `FontSubsetter.Subset(Typeface, ISet<ushort>)` | Uses retained original bytes |
 | `FontSubsetter.GenerateSubsetPrefix()` | Six uppercase letters followed by `+` |
@@ -45,7 +47,7 @@ See [Font Subsetting](Font-Subsetting) for format exceptions, dropped layout/var
 
 - `BasicLatinShaper.Shape(Typeface, string)` returns `ShapingResult` with `GlyphIds`, design-unit `Advances`, and `RequiresComplexShaping`.
 - `ScriptDetector.RequiresComplexShaping(string)` / `(ReadOnlySpan<char>)` flag selected script ranges, not all unsupported layouts.
-- The basic shaper uses UTF-16 characters, available GSUB substitutions, and legacy kern. It does not apply GPOS, bidi, full complex shaping, or source clusters.
+- The basic shaper uses UTF-16 characters, available GSUB substitutions, and legacy kern by default. GPOS pair and mark positioning is opt-in through `ShapingOptions.EnableGposPositioning`. It does not do bidi, full complex shaping, or source clusters.
 
 See [Text Shaping](Text-Shaping).
 
@@ -55,7 +57,7 @@ See [Text Shaping](Text-Shaping).
 - `FontInfo.GlyphWidths` is glyph-ID indexed; `XHeight` is currently zero from the loader.
 - `TextMeasurer.MeasureWidth(Typeface, string, double)` maps Unicode runes without shaping or kerning.
 - The `FontInfo` measurement overload is legacy character-indexed, **not** a cmap-based measurement method.
-- `ToUnicodeCMapBuilder.Build(IDictionary<int, int>)` emits single-BMP-scalar PDF CID mappings, not supplementary or multi-character encoding.
+- `ToUnicodeCMapBuilder.Build` accepts a scalar or a scalar sequence per CID (`IDictionary<int, int>` or a sequence overload), including supplementary code points, and writes UTF-16BE `bfchar`/`bfrange` blocks of at most 100 entries.
 
 See [Font Metrics](Font-Metrics).
 

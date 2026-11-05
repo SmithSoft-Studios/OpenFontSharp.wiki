@@ -10,16 +10,16 @@ OpenFontSharp is a lightweight, pure C# library for reading font metadata, chara
 | Character mapping, glyph outlines, and metrics | Coverage inspection and application-defined rendering |
 | Basic GSUB substitution and legacy kern adjustments | Simple document text |
 | TrueType and name-keyed CFF subsetting | Smaller glyph-addressed PDF font embedding |
-| ToUnicode CMap helper | PDF extraction mappings for single BMP scalars |
+| ToUnicode CMap helper | PDF extraction mappings, including sequences and supplementary code points |
 | Color, SVG, bitmap, and MATH table access | Building format-specific rendering or layout integrations |
 | Trim and restore | Keeping layout metrics while unloading outlines |
 
-This is not a PDF writer, complete layout engine, or ready-made rasterizer. GPOS tables are parsed, but the basic shaper does not apply GPOS positioning. WOFF2 transformed-outline decoding is incomplete. Variable-font table parsing does not imply arbitrary-instance rendering. Subset size reduction depends on the font and requested glyphs; no percentage is guaranteed.
+This is not a PDF writer, complete layout engine, or ready-made rasterizer. The basic shaper applies GPOS pair kerning and Latin mark placement only when you opt in. WOFF2 needs a host-supplied Brotli decoder and WOFF2 collections are not supported. Variable-font table parsing does not imply arbitrary-instance rendering. Subset size reduction depends on the font and requested glyphs; no percentage is guaranteed.
 
 ## Quick start
 
 ```shell
-dotnet add package OpenFontSharp --version 1.2.0
+dotnet add package OpenFontSharp --version 1.3.0
 ```
 
 ```csharp
@@ -34,6 +34,15 @@ Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 ```
 
 The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
+
+## Version 1.3.0
+
+- WOFF2 conversion (`Woff2Converter.ToSfnt`) and WOFF2 subsetting, with a host Brotli hook.
+- CID-keyed CFF subsetting.
+- ToUnicode CMaps for sequences and supplementary code points.
+- Opt-in GPOS pair and mark positioning in `BasicLatinShaper`.
+- Read-only COLR v0 / CPAL access and fixed bitmap strike reading.
+- Fix: the shaper no longer applies non-ligature GSUB lookups.
 
 ## Version 1.2.0
 

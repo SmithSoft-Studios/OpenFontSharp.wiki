@@ -5,7 +5,7 @@
 Use the .NET 10 SDK:
 
 ```shell
-dotnet add package OpenFontSharp --version 1.2.0
+dotnet add package OpenFontSharp --version 1.3.0
 ```
 
 The library has no external runtime package dependencies. You can alternatively use a project reference to a checkout. XML API documentation is included in the NuGet package.
@@ -36,11 +36,11 @@ Advance widths and bounds are in font design units. Scale by `fontSize / UnitsPe
 
 - [Reading Fonts](Reading-Fonts): previews, collections, and WOFF decoding.
 - [Typeface API](Typeface-API): mapping and optional outline access.
-- [Text Shaping](Text-Shaping): basic substitutions and legacy kerning; not complex shaping.
+- [Text Shaping](Text-Shaping): basic substitutions, legacy kerning and opt-in GPOS; not complex shaping.
 - [Font Subsetting](Font-Subsetting): map/shape against the original font, then subset and remap IDs.
-- [Font Metrics](Font-Metrics): metrics and single-BMP-scalar ToUnicode mappings.
+- [Font Metrics](Font-Metrics): metrics and ToUnicode mappings.
 - [Compatibility](Compatibility): nullable migration and format-specific preconditions.
 
-Use TTF or supported CFF OTF for predictable outline workflows. WOFF1 reading needs a configured host zlib decoder; WOFF2 outline decoding is incomplete. Collection members require an offset or member index depending on the API.
+Use TTF or supported CFF OTF for predictable outline workflows. WOFF1 reading needs a configured host zlib decoder; WOFF2 reading and subsetting need a host Brotli decoder. Collection members require an offset or member index depending on the API.
 
 OpenFontSharp is MIT-licensed; font licenses and OS/2 embedding permissions must be respected separately.

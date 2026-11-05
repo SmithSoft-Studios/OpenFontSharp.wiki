@@ -1,6 +1,6 @@
 # Text Shaping
 
-`BasicLatinShaper` provides basic mapping, available GSUB substitutions through a glyph-list adapter, and legacy `kern` adjustments. It is not a complete OpenType layout engine.
+`BasicLatinShaper` provides basic mapping, available GSUB substitutions through a glyph-list adapter, legacy `kern` adjustments, and opt-in GPOS positioning. It is not a complete OpenType layout engine.
 
 ```csharp
 using OpenFontSharp;
@@ -22,7 +22,8 @@ Console.WriteLine(widthInPoints);
 - Maps each **UTF-16 character**, not each Unicode rune.
 - Applies available GSUB lookups for unflagged text; it is not a configurable script/language/feature selection engine.
 - Computes hmtx advances and applies legacy kern adjustments for unflagged text.
-- Does **not** apply GPOS pair positioning.
+- Applies GPOS pair kerning (PairPos formats 1 and 2) and Latin mark-to-base placement only with `new ShapingOptions { EnableGposPositioning = true }`; the default does not. Offsets are in `ShapingResult.XOffsets` / `YOffsets`.
+- Applies only `liga`/`clig` lookups for substitution, so ordinary letters are not replaced by unrelated alternates.
 - For text flagged as complex, still emits character mappings and advances but skips basic substitutions/kerning; the output is not fully shaped text.
 - Empty text produces empty glyph and advance arrays.
 

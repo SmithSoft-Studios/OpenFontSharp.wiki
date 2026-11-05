@@ -9,7 +9,7 @@ if (!font.IsTrimmed() && font.COLRTable is { } layers && font.CPALTable is { } p
     Console.WriteLine("Color layer and palette tables are loaded.");
 ```
 
-COLR/CPAL data is optional and can be unloaded during trimming. The cached `HasColorTable()` flag can remain set after data is unloaded; check the actual tables.
+`typeface.GetColorLayers(glyphId)` returns COLR v0 layers (glyph ID and palette index; `0xFFFF` is the foreground colour) and `PaletteCount` / `GetPalette(index)` return CPAL v0/v1 colours in BGRA order. Rendering is not provided, and COLR v1 throws `OpenFontNotSupportedException`. COLR/CPAL data is optional and can be unloaded during trimming. The cached `HasColorTable()` flag can remain set after data is unloaded; check the actual tables.
 
 ## SVG and bitmap glyphs
 

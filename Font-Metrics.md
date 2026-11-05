@@ -39,7 +39,7 @@ Basic shaped measurement is only as complete as [BasicLatinShaper](Text-Shaping)
 
 ## ToUnicode and subset remapping
 
-`ToUnicodeCMapBuilder.Build(IDictionary<int, int>)` emits an ASCII CMap with at most 100 mappings per `beginbfchar` block. Use it for 16-bit PDF CIDs mapped to **single BMP Unicode scalars**. The current helper does not encode supplementary-plane surrogate pairs or multi-character ligature sequences.
+`ToUnicodeCMapBuilder.Build` emits an ASCII CMap with at most 100 entries per `beginbfchar`/`beginbfrange` block. Map a 16-bit PDF CID to a Unicode scalar or to a sequence of scalars (for example a ligature CID to "ffi"), including supplementary code points, which are written as UTF-16BE surrogate pairs without a BOM. Consecutive mappings may be emitted as `bfrange`. Lone surrogates and out-of-range IDs throw.
 
 This example uses simple BMP text without shaping:
 

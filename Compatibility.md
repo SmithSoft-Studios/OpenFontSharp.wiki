@@ -1,4 +1,4 @@
-# Compatibility and version 1.2.0
+# Compatibility and version 1.3.0
 
 The nullable/XML cleanup for [issue #9](https://github.com/SmithSoft-Studios/OpenFontSharp/issues/9) preserves public CLR signatures and valid-font runtime behavior. Accurate nullable reference annotations are nevertheless **source-visible changes**: consumers compiling with nullable warnings-as-errors may need guards.
 
@@ -43,6 +43,6 @@ See the [detailed compatibility document](https://github.com/SmithSoft-Studios/O
 
 ## Unchanged limitations
 
-Read flags do not restrict loading. WOFF2 transformed-outline decoding is incomplete. The basic shaper does not apply GPOS or complete complex layout. FontInfo measurement is legacy character-indexed. Subsets drop normal Unicode cmap coverage and layout tables. ToUnicode generation does not support multi-character or supplementary-plane encoding.
+Read flags do not restrict loading. WOFF2 collections are not supported. GPOS positioning is opt-in and limited to PairPos and MarkBasePos; there is no complete complex layout. CFF2, the `seac` operator, COLR v1 and variable-instance output are not supported. FontInfo measurement is legacy character-indexed. Subsets drop normal Unicode cmap coverage and layout tables.
 
 The library license is **MIT**, not the previously incorrect wiki LGPL label. Upstream component notices and font licenses remain applicable.
