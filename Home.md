@@ -19,7 +19,7 @@ This is not a PDF writer, complete layout engine, or ready-made rasterizer. The 
 ## Quick start
 
 ```shell
-dotnet add package OpenFontSharp --version 1.3.0
+dotnet add package OpenFontSharp --version 1.4.0
 ```
 
 ```csharp
@@ -34,6 +34,17 @@ Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 ```
 
 The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
+
+## Version 1.4.0
+
+- CFF2 (variable `.otf`) fonts can be read and subset to their default instance.
+- CFF `seac` glyphs are subset together with their components.
+- Variable TrueType instances at chosen axis values via a `FontSubsetter.Subset` overload.
+- Opt-in Unicode `cmap` (formats 4 and 12) in subset output.
+- COLR v1 fonts load; `Typeface.ColorTableVersion` reports the table version.
+- Robustness and thread-safety audit: truncated or corrupt fonts fail with documented exceptions.
+- Fixes: CID-keyed CFF `FDSelect` format 0, duplicate GPOS pair adjustments, fractional composite-glyph transforms.
+- A per-feature [test coverage matrix](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/docs/TEST-COVERAGE.md) with real fonts and independent references.
 
 ## Version 1.3.0
 

@@ -1,6 +1,6 @@
 # API Reference
 
-This is a **public API overview**, not a complete listing of every low-level table member. Version 1.3.0 ships XML documentation in `lib/net10.0/OpenFontSharp.xml`; use IntelliSense and the [source](https://github.com/SmithSoft-Studios/OpenFontSharp/tree/main/src/OpenFontSharp) for detailed parameters, returns, exceptions, and format preconditions.
+This is a **public API overview**, not a complete listing of every low-level table member. Version 1.4.0 ships XML documentation in `lib/net10.0/OpenFontSharp.xml`; use IntelliSense and the [source](https://github.com/SmithSoft-Studios/OpenFontSharp/tree/main/src/OpenFontSharp) for detailed parameters, returns, exceptions, and format preconditions.
 
 ## Reading and core data
 
@@ -15,7 +15,7 @@ This is a **public API overview**, not a complete listing of every low-level tab
 | `GetGlyphName` | Nullable PostScript glyph name |
 | `GetGlyphByName`, `GetGlyphIndexByName`, `GetGlyphNameIter` | Name lookup/enumeration with format-specific preconditions |
 | `GetKernDistance`, `GetAllKerningPairs` | Legacy kern only, not GPOS enumeration |
-| `GetColorLayers`, `PaletteCount`, `GetPalette` | Read-only COLR v0 layers and CPAL v0/v1 palettes (no rendering) |
+| `GetColorLayers`, `PaletteCount`, `GetPalette`, `ColorTableVersion` | Read-only COLR v0 layers (v1 fonts load, paint graphs ignored) and CPAL v0/v1 palettes (no rendering) |
 | `GetOriginalFontData` | Nullable retained source bytes; collection member becomes standalone sfnt |
 | `TrimDown`, `RestoreUp`, `IsTrimmed`, `GetTrimMode` | Extension methods for retention; trim ticket is nullable on repeated trim |
 

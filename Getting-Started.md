@@ -5,7 +5,7 @@
 Use the .NET 10 SDK:
 
 ```shell
-dotnet add package OpenFontSharp --version 1.3.0
+dotnet add package OpenFontSharp --version 1.4.0
 ```
 
 The library has no external runtime package dependencies. You can alternatively use a project reference to a checkout. XML API documentation is included in the NuGet package.

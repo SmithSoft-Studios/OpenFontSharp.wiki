@@ -9,7 +9,7 @@ if (!font.IsTrimmed() && font.COLRTable is { } layers && font.CPALTable is { } p
     Console.WriteLine("Color layer and palette tables are loaded.");
 ```
 
-`typeface.GetColorLayers(glyphId)` returns COLR v0 layers (glyph ID and palette index; `0xFFFF` is the foreground colour) and `PaletteCount` / `GetPalette(index)` return CPAL v0/v1 colours in BGRA order. Rendering is not provided, and COLR v1 throws `OpenFontNotSupportedException`. COLR/CPAL data is optional and can be unloaded during trimming. The cached `HasColorTable()` flag can remain set after data is unloaded; check the actual tables.
+`typeface.GetColorLayers(glyphId)` returns COLR v0 layers (glyph ID and palette index; `0xFFFF` is the foreground colour) and `PaletteCount` / `GetPalette(index)` return CPAL v0/v1 colours in BGRA order. Rendering is not provided. COLR v1 fonts load normally (outlines, metrics, cmap) and `typeface.ColorTableVersion` reports `1`, but v1 paint graphs are not interpreted; only compatible v0 records are returned, otherwise the list is empty. COLR/CPAL data is optional and can be unloaded during trimming. The cached `HasColorTable()` flag can remain set after data is unloaded; check the actual tables.
 
 ## SVG and bitmap glyphs
 
@@ -48,7 +48,7 @@ MATH constants and glyph information can be absent. `GetMathGlyphInfo(id)` requi
 
 The reader has parsers for variation-related tables, including fvar, gvar, STAT, cvar, HVAR, MVAR, and avar. Some paths are incomplete, and tables are not all retained as public Typeface objects. There is no documented complete arbitrary-axis-instance rendering workflow.
 
-`ReadFlags.Variation` does not enable a special loading mode: the flags are currently reserved. TrueType variable-font subsetting retains the **default instance** and drops variation tables. CFF2 subsetting is unsupported.
+`ReadFlags.Variation` does not enable a special loading mode: the flags are currently reserved. TrueType variable-font subsetting retains the **default instance** unless you pass axis coordinates to `FontSubsetter.Subset`, which produces a static instance (see [Font Subsetting](Font-Subsetting)). CFF2 fonts are read and subset to their default instance only, written as static CFF1.
 
 ## Style and coverage
 
