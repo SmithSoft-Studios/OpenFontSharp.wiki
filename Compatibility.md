@@ -39,10 +39,10 @@ Avoid blanket null-forgiving operators in consumers. Format-specific operations 
 - Package clean-consumer checks validate installation, XML documentation, font reading, and subset round trip.
 - Fourteen unrelated pre-existing warnings remain: two `CS0219`, one `CS0414`, and eleven `CS0649`. None were suppressed.
 
-See the [detailed compatibility document](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/docs/COMPATIBILITY.md) and [1.2.0 changelog](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/CHANGELOG.md).
+See the [detailed compatibility document](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/docs/COMPATIBILITY.md) and [changelog](https://github.com/SmithSoft-Studios/OpenFontSharp/blob/main/CHANGELOG.md).
 
 ## Unchanged limitations
 
-Read flags do not restrict loading. WOFF2 collections are not supported. GPOS positioning is opt-in and limited to PairPos and MarkBasePos; there is no complete complex layout. COLR v1 paint graphs are not interpreted (v1 fonts do load), CFF2 is reduced to its default instance only, and TrueType axis instancing needs the explicit coordinate overload. FontInfo measurement is legacy character-indexed. Subsets drop layout tables, and drop Unicode cmap coverage unless you opt in with `includeUnicodeCmap`.
+Read flags do not restrict loading. WOFF2 collections are not supported. GPOS positioning is opt-in and limited to PairPos and MarkBasePos; there is no complete complex layout. COLR v1 paint graphs are not interpreted (v1 fonts do load), CFF2 is reduced to its default instance only, and TrueType axis instancing needs the explicit coordinate overload. FontInfo measurement is legacy character-indexed. Subsets omit layout tables by default; opt in with `includeLayoutTables: true` for supported GSUB ligatures, GPOS format-1 kern lookups and GDEF GlyphClassDef formats 1/2. Unicode cmap coverage is also opt-in.
 
 The library license is **MIT**, not the previously incorrect wiki LGPL label. Upstream component notices and font licenses remain applicable.

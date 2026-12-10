@@ -14,7 +14,7 @@ OpenFontSharp is a lightweight, pure C# library for reading font metadata, chara
 | Color, SVG, bitmap, and MATH table access | Building format-specific rendering or layout integrations |
 | Trim and restore | Keeping layout metrics while unloading outlines |
 
-This is not a PDF writer, complete layout engine, or ready-made rasterizer. The basic shaper applies GPOS pair kerning and Latin mark placement only when you opt in. WOFF2 needs a host-supplied Brotli decoder and WOFF2 collections are not supported. Variable-font table parsing does not imply arbitrary-instance rendering. Subset size reduction depends on the font and requested glyphs; no percentage is guaranteed.
+This is not a PDF writer, complete layout engine, or ready-made rasterizer. The basic shaper applies GPOS pair kerning and Latin mark placement only when you opt in. WOFF2 needs a host-supplied Brotli decoder and WOFF2 collections are not supported. Variable-font table parsing does not imply arbitrary-instance rendering. Layout and bitmap tables have explicit opt-in subset support for the formats documented in the compatibility guide. Subset size reduction depends on the font and requested glyphs; no percentage is guaranteed.
 
 ## Quick start
 
@@ -34,6 +34,11 @@ Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 ```
 
 The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
+
+## Version 1.4.1
+
+- TrueType simple-glyph records with zero contours are accepted as empty glyphs.
+- Optional hinting instructions are preserved and truncated records are rejected.
 
 ## Version 1.4.0
 

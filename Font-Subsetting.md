@@ -2,7 +2,7 @@
 
 `FontSubsetter` keeps requested glyphs, glyph zero (`.notdef`), and transitive TrueType composite components. It copies outline records without re-encoding and returns an old-to-new glyph ID map.
 
-**Use case:** glyph-addressed font embedding in PDFs. Output is not a drop-in font for ordinary Unicode rendering: by default the subset `cmap` has only a terminator mapping (opt in to a Unicode `cmap` below), and layout tables are dropped. Map and shape against the original font first.
+**Use case:** glyph-addressed font embedding in PDFs. Output is not a drop-in font for ordinary Unicode rendering: by default the subset `cmap` has only a terminator mapping (opt in to a Unicode `cmap` below), and layout tables are omitted. Map and shape against the original font first.
 
 ## Example
 
@@ -41,6 +41,8 @@ File.WriteAllBytes("Hello-subset.ttf", result.FontData);
 | Parsed collection member | Supported using retained standalone member bytes |
 | WOFF1 wrapping TrueType or supported CFF | Decoded and subset |
 | WOFF2 | Converted with `Woff2Converter`, then subset; needs the host Brotli hook; collections excluded |
+| CBLC/CBDT bitmap fonts | Partial subsets retain index formats 1–5 with CBDT image formats 17/18/19; full bitmap fonts remain whole |
+| EBLC/EBDT bitmap fonts | Partial subsets retain index formats 1, 2 and 5 with image formats 1 and 5 |
 | Unrecognized data or typeface without retained source bytes | `NotSupportedException` |
 
 Overloads:
@@ -72,7 +74,9 @@ Pass a dictionary of axis tag to user value to produce a static instance. Values
 - Retains relevant metrics, naming, OS/2 licensing bits, and TrueType hinting tables.
 - Rebuilds outlines, glyph metrics, offsets, glyph counts, and checksums including `head.checkSumAdjustment`.
 - Makes `post` version 3 without names; CFF charset names survive.
-- Reduces `cmap` to the terminator-only table by default and drops GSUB/GPOS/GDEF/kern.
+- Reduces `cmap` to the terminator-only table by default and omits layout tables unless `includeLayoutTables: true`.
+- Opt-in layout retention rebuilds supported GSUB ligatures, GPOS format-1 kern lookups and GDEF GlyphClassDef formats 1/2.
+- Opt-in colour retention rebuilds COLR v0/CPAL; opt-in bitmap retention rebuilds supported CBLC/CBDT and EBLC/EBDT formats.
 - Resolves TrueType composite dependencies from source bytes inside the subsetter.
 
 `GlyphCollector.Collect` only gathers the initial valid IDs and glyph zero from the parsed model. It does **not** resolve raw composite references; you do not need to call it before subsetting.
