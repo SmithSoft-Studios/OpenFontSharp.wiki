@@ -35,6 +35,13 @@ Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 
 The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
 
+## Version 1.5.0
+
+- Selective table loading and source-retention controls.
+- Opt-in Unicode cmap, layout, GDEF, COLR v0 and supported bitmap subsetting.
+- WOFF1/WOFF2, CID CFF, CFF2, `seac`, and variable-TrueType improvements.
+- Expanded hostile-input fuzz/smoke coverage and resource limits.
+
 ## Version 1.4.1
 
 - TrueType simple-glyph records with zero contours are accepted as empty glyphs.
