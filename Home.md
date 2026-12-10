@@ -19,7 +19,7 @@ This is not a PDF writer, complete layout engine, or ready-made rasterizer. The 
 ## Quick start
 
 ```shell
-dotnet add package OpenFontSharp --version 1.4.0
+dotnet add package OpenFontSharp --version 1.5.0
 ```
 
 ```csharp
