@@ -35,6 +35,8 @@ var member = reader.Read(File.OpenRead("Fonts.ttc"), offset)
 
 Call `MemberCount` and `GetMember` only on collections. A collection-level preview has null `NameEntry` and `OS2Table`; inspect its members instead. Convenience preview strings such as `PostScriptName` return an empty string when unavailable.
 
+Name-table convenience properties prefer Windows US English, then other English, Mac English, and the first decodable record. `NameEntry.NameRecords` exposes every raw platform, encoding, language, name ID and decoded value. Unicode names use UTF-16BE; supported Macintosh code pages are decoded, and Windows legacy CJK encodings 2-6 are skipped.
+
 The original bytes retained for a parsed collection member are extracted as a standalone sfnt font, so subsetting the member does not embed a broken slice of the collection.
 
 ## ReadFlags
