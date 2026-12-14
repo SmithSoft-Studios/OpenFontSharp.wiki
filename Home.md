@@ -19,7 +19,7 @@ This is not a PDF writer, complete layout engine, or ready-made rasterizer. The 
 ## Quick start
 
 ```shell
-dotnet add package OpenFontSharp --version 1.5.0
+dotnet add package OpenFontSharp --version 1.5.1
 ```
 
 ```csharp
@@ -34,6 +34,12 @@ Console.WriteLine(TextMeasurer.MeasureWidth(font, "Hello", 12));
 ```
 
 The reader closes its stream. The measurement above is in points when the size is in points, without shaping or kerning.
+
+## Version 1.5.1
+
+- Name-table records are decoded by platform and encoding, so family and style names prefer Windows US English, then English, then Mac English.
+- `NameEntry.NameRecords` exposes each record's platform, encoding, language and name ID with its decoded value.
+- Malformed name tables throw `InvalidDataException`.
 
 ## Version 1.5.0
 
